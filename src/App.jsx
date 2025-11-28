@@ -123,6 +123,7 @@ const AIChatWidget = () => {
     scrollToBottom();
   }, [messages, isLoading, isOpen]);
 
+  // ...existing code...
   const handleSend = async (e) => {
     e.preventDefault();
     if (!inputValue.trim()) return;
@@ -133,7 +134,7 @@ const AIChatWidget = () => {
     setIsLoading(true);
 
     try {
-      const response = await fetch('https://nicebuilding.app.n8n.cloud/webhook/ai-assistant', {
+      const res = await fetch('https://nicebuilding.app.n8n.cloud/webhook/ai-assistant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -142,26 +143,47 @@ const AIChatWidget = () => {
         })
       });
 
-      const data = await response.json();
-      
-      const aiMessage = { 
-        id: Date.now() + 1, 
-        text: data.reply || "I apologize, but I'm having trouble connecting to the studio network right now.", 
-        sender: 'ai' 
+      // Read raw text first (safer). Log body + status for debugging.
+      const bodyText = await res.text();
+      console.debug('AI API response status:', res.status, 'body:', bodyText);
+
+      let data;
+      const contentType = res.headers.get('content-type') || '';
+
+      if (!bodyText) {
+        // empty response (204 or similar)
+        data = { reply: null };
+      } else if (contentType.includes('application/json')) {
+        try {
+          data = JSON.parse(bodyText);
+        } catch (err) {
+          console.warn('Failed to parse JSON from AI API, falling back to raw text', err);
+          data = { reply: bodyText };
+        }
+      } else {
+        // not JSON — fallback to raw text
+        data = { reply: bodyText };
+      }
+
+      const aiMessage = {
+        id: Date.now() + 1,
+        text: data && data.reply ? data.reply : "I apologize, but I'm having trouble connecting to the studio network right now.",
+        sender: 'ai'
       };
-      
+
       setMessages(prev => [...prev, aiMessage]);
     } catch (error) {
       console.error("Chat Error:", error);
-      setMessages(prev => [...prev, { 
-        id: Date.now() + 1, 
-        text: "Connection interrupted. Please try again shortly.", 
-        sender: 'ai' 
+      setMessages(prev => [...prev, {
+        id: Date.now() + 1,
+        text: "Connection interrupted. Please try again shortly.",
+        sender: 'ai'
       }]);
     } finally {
       setIsLoading(false);
     }
   };
+// ...existing code...
 
   return (
     <div className="fixed bottom-6 right-6 z-[60] font-sans">
